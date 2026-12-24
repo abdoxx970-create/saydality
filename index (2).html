@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ar" dir="rtl" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="only light">
+<meta name="google" content="notranslate">
+<title>صيدليتي - Saydality</title>
+<style>
+:root{color-scheme:only light;--g:#0ca383}
+*{box-sizing:border-box;margin:0;font-family:Tahoma,system-ui,sans-serif}
+body{background:#e9ecec;color:#14211e}
+#app{max-width:430px;margin:auto;min-height:100vh;background:#fff}
+header{background:var(--g);color:#fff;padding:22px;text-align:center;font-size:1.3rem;font-weight:bold}
+main,form{display:grid;gap:12px}
+main{padding:18px}
+.mint{background:#bde7dd;min-height:100vh}
+.c,h2,h3{text-align:center}
+label{display:grid;gap:5px;font-weight:bold}
+input{width:100%;padding:13px;border:0;border-radius:10px;background:#efefef;color:#14211e;font-size:1rem}
+.mint input{background:#fff}
+button{padding:12px;border-radius:10px;border:1.5px solid var(--g);background:#fff;color:#087a62;font-size:1rem;font-weight:bold}
+.p,.on{background:var(--g);color:#fff}
+button:disabled{border-color:#999;color:#777}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row>button{flex:1}
+.card{background:#fff;border-radius:14px;padding:13px;box-shadow:0 2px 10px #0002;display:grid;gap:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.n{font-size:1.9rem;font-weight:bold}
+.tag{background:var(--g);color:#fff;border-radius:20px;padding:3px 12px;font-size:.85rem}
+.gray{background:#888}.wait{background:#c2941b}
+.top{background:linear-gradient(135deg,#13996b,#05603f);color:#fff;padding:22px 18px 55px;border-radius:0 0 28px 28px}
+.dash{padding:0 14px 90px;margin-top:-40px}.stats b{font-size:1.6rem;display:block}.stats small{color:#0a8a5f}
+.chips button{border-radius:30px}.new{background:#e5484d}.wa{background:#1fae5b;color:#fff;text-align:center;padding:12px;border-radius:30px;text-decoration:none;flex:1;font-weight:bold}
+.del{background:#fde4e4;border-color:#fde4e4;color:#c62828}
+nav{position:fixed;bottom:0;left:0;right:0;max-width:430px;margin:auto;background:#fff;display:flex;box-shadow:0 -2px 10px #0002}
+nav button{flex:1;border:0;border-radius:0;font-size:.8rem;color:#777}nav .sel{color:#0a8a5f;border-top:3px solid #0a8a5f}
+</style>
+</head>
+<body>
+<div id="app"><p class="c">جاري التحميل…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://ffjyutythbzfopulswab.supabase.co','sb_publishable_GnbK6oOnjEEuJLFyvYGGgg_14d0559n');
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let mode='login',user,shop,meds=[],mine=[],q='',filter='all',pos;
+const page=(t,h,cls='')=>$('#app').innerHTML=`<div class="${cls}"><header>${t}</header><main>${h}</main></div>`;
+const say=e=>{const m=e.message||'';alert(/Invalid login/.test(m)?'البريد أو كلمة السر غير صحيحة':/fetch/i.test(m)?'تأكد من اتصال الإنترنت':/already registered/.test(m)?'البريد مسجل من قبل، سجّل دخول':m)};
+const run=async p=>{const{data,error}=await p;if(error){say(error);throw error}return data};
+const inp=(n,t,type='text',v='')=>`<label>${t}<input name="${n}" type="${type}" value="${esc(v)}" required></label>`;
+const stock=m=>m.available&&m.qty>0;
+const tag=(t,c='')=>`<span class="tag ${c}">${t}</span>`;
+const orderTag=o=>o.done?tag('تم التوصيل'):tag('قيد التجهيز','wait');
+const out='<div class="row"><button data-refresh>تحديث</button><button data-out>تسجيل الخروج</button></div>';
+const km=p=>{if(!pos||p.lat==null)return null;const r=Math.PI/180,a=Math.sin((p.lat-pos.latitude)*r/2)**2+Math.cos(p.lat*r)*Math.cos(pos.latitude*r)*Math.sin((p.lng-pos.longitude)*r/2)**2;return 12742*Math.asin(Math.sqrt(a))};
+const locate=()=>new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(p=>ok(p.coords),()=>{alert('اسمح للموقع بمعرفة مكانك');no()}));
+
+function auth(){
+ const reg=mode=='register',ph=mode=='pharm';
+ page(reg?'تسجيل المريض 💊':ph?'تسجيل دخول الصيدلي':'تسجيل الدخول',
+ `<h2>صيدليتي - Saydality</h2>${ph?'<p class="card c">✔ صيدلي معتمد • مرحباً بعودتك</p>':''}${reg?'<h3>إنشاء حساب جديد</h3>':''}
+ <form id="auth">${reg?inp('name','الاسم الكامل')+inp('phone','رقم الهاتف (+249)','tel')+inp('city','الموقع','text','الخرطوم، السودان'):''}
+ ${inp('email','البريد الإلكتروني','email')}${inp('password','كلمة السر','password')}
+ <label class="row" style="justify-content:start"><input type="checkbox" data-eye style="width:auto">إظهار كلمة السر</label>
+ <button class="p">${reg?'تسجيل / متابعة':'تسجيل الدخول'}</button></form>
+ ${mode=='login'?'<button data-go="register">إنشاء حساب مريض</button><button data-go="pharm">دخول الصيدلي</button>':'<button data-go="login">لديك حساب؟ تسجيل الدخول</button>'}
+ ${ph?'<button data-go="register" data-ask>لست صيدلياً مسجلاً؟ طلب التسجيل</button>':''}`,ph?'mint':'');
+}
+async function show(){
+ user=(await sb.auth.getSession()).data.session?.user;
+ if(!user)return auth();
+ shop=await run(sb.from('pharmacies').select().eq('owner',user.id).maybeSingle());
+ shop?dashboard():search();
+}
+async function search(){
+ meds=await run(sb.from('meds').select('*,pharmacies(name,city,lat,lng)').order('name'));
+ const orders=await run(sb.from('orders').select().eq('patient',user.id).order('id',{ascending:false}));
+ page('بحث عن دواء 🔍',`<input id="q" aria-label="ابحث عن دواء" placeholder="ابحث عن دواء، مثل: بندول" value="${esc(q)}">
+ <div class="row">${[['near','الأقرب'],['ok','متوفر'],['all','الكل']].map(([k,t])=>`<button data-f="${k}" class="${filter==k?'on':''}">${t}</button>`).join('')}</div>
+ <div id="list" style="display:grid;gap:12px"></div><h3>طلباتي</h3>
+ ${orders.map(o=>`<div class="card row"><span>طلب #${o.id} • ${esc(o.med_name)}</span>${orderTag(o)}</div>`).join('')||'<p class="c">ما عندك طلبات</p>'}${out}`);
+ list();
+}
+function list(){
+ const r=meds.filter(m=>m.name.toLowerCase().includes(q.trim().toLowerCase())&&(filter!='ok'||stock(m)));
+ if(filter=='near')r.sort((a,b)=>(km(a.pharmacies)??1e9)-(km(b.pharmacies)??1e9));
+ $('#list').innerHTML=r.map(m=>{const d=km(m.pharmacies),s=stock(m);return`<div class="card"><div class="row"><b>${esc(m.pharmacies.name)}</b>${s?tag('متوفر'):tag('غير متوفر','gray')}</div>
+ <span>${esc(m.name)} • ${esc(m.pharmacies.city)}${d==null?'':' • '+d.toFixed(1)+' كم'}</span>
+ <div class="row"><b>${m.price} ج.س</b><button data-buy="${m.id}" ${s?'':'disabled'}>طلب الآن</button></div></div>`}).join('')+`<p class="c">عدد النتائج: ${r.length}</p>`;
+}
+let tab='home',ofil='all',sq='',orders=[];
+const day=(o,n=0)=>new Date(o.created_at).toDateString()==new Date(Date.now()-n*864e5).toDateString();
+const sum=a=>a.reduce((t,o)=>t+Number(o.price),0);
+const ago=t=>{const m=Math.max(0,Math.round((Date.now()-new Date(t))/6e4));return m<60?`قبل ${m} دقيقة`:m<1440?`قبل ${Math.floor(m/60)} ساعة`:`قبل ${Math.floor(m/1440)} يوم`};
+const wa=p=>'https://wa.me/'+String(p).replace(/\D/g,'').replace(/^0/,'249');
+const orderCard=o=>`<div class="card"><div class="row"><small>🕒 ${ago(o.created_at)}</small>${o.done?tag('اتوصلت'):tag('جديد','new')}</div>
+<b>طلب #${o.id}</b><span>${esc(o.patient_name)} • <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a></span>
+<div class="row"><span>${esc(o.med_name)} × 1</span><b>${o.price} ج.س</b></div><span>📍 ${esc(o.address||'لم يحدد العنوان')}</span>
+<div class="row"><a class="wa" href="${wa(o.phone)}" target="_blank" rel="noopener">واتساب المريض</a>${o.done?'':`<button data-done="${o.id}">تأكيد التوصيل ✓</button>`}</div></div>`;
+const medCard=m=>`<div class="card"><div class="row"><b>💊 ${esc(m.name)}</b><b>${m.price} ج.س</b></div>
+<div class="row">${stock(m)?tag('متوفر'):tag('غير متوفر','gray')}<span>الكمية: ${m.qty}${m.expiry?' • ينتهي: '+esc(m.expiry):''}</span></div>
+<div class="row"><button data-edit="${m.id}">✏️ تعديل</button><button class="del" data-del="${m.id}">🗑 حذف</button></div></div>`;
+async function dashboard(){
+ mine=await run(sb.from('meds').select().eq('pharmacy_id',shop.id).order('name'));
+ orders=await run(sb.from('orders').select().eq('pharmacy_id',shop.id).order('id',{ascending:false}));
+ paint();
+}
+function paint(){
+ const today=orders.filter(o=>day(o)),fresh=orders.filter(o=>!o.done).length,y=sum(orders.filter(o=>day(o,1)));
+ const diff=y?Math.round((sum(today)-y)/y*100)+'% عن أمس':'';
+ const st=(i,t,n,x)=>`<div class="card">${i} ${t}<b>${n}</b><small dir="auto">${x||'&nbsp;'}</small></div>`;
+ const list=orders.filter(o=>ofil=='all'||o.done==(ofil=='done'));
+ const ordersUI=`<h3>الطلبات (${orders.length})</h3><div class="row chips">${[['all','الكل'],['new','جديدة '+fresh],['done','اتوصلت']].map(([k,t])=>`<button data-o="${k}" class="${ofil==k?'on':''}">${t}</button>`).join('')}</div>
+ ${(tab=='home'?list.slice(0,3):list).map(orderCard).join('')||'<p class="c">لا توجد طلبات</p>'}`;
+ const stockUI=`<h3>المخزون (${mine.length} منتج)</h3><details class="card"><summary><b>➕ إضافة دواء جديد</b></summary><form id="add">${inp('name','اسم الدواء والجرعة')}${inp('price','السعر (ج.س)','number')}${inp('qty','الكمية','number')}<label>تاريخ الانتهاء (اختياري)<input name="expiry" type="date"></label><button class="p">حفظ</button></form></details>
+ <input id="sq" aria-label="بحث في المخزون" placeholder="بحث في المخزون..." value="${esc(sq)}"><div id="stock" style="display:grid;gap:12px"></div>`;
+ $('#app').innerHTML=`<div class="top"><div class="row"><div><h2>➕ صيدليتي</h2>لوحة التحكم<br><small>${esc(shop.name)} — ${esc(shop.city)}</small></div><span>🔔 ${fresh}</span></div></div>
+ <main class="dash">${tab=='home'?`<div class="grid stats">${st('📦','إجمالي المخزون',mine.reduce((t,m)=>t+m.qty,0),'علبة')}${st('🛒','الطلبات اليوم',today.length,fresh+' طلبات جديدة')}
+ ${st('💵','قيمة طلبات اليوم',sum(today)+' ج.س',diff)}${st('⚠️','قاربت تنتهي',mine.filter(m=>m.qty<=5).length,'5 علب أو أقل')}</div>`:''}
+ ${tab=='home'||tab=='orders'?ordersUI:''}${tab=='home'||tab=='stock'?stockUI:''}
+ ${tab=='set'?`<button data-loc>📍 حفظ موقع الصيدلية (وأنت داخلها)</button>${out}`:'<button data-refresh>تحديث</button>'}</main>
+ <nav>${[['home','🏠<br>الرئيسية'],['orders',`🛒<br>الطلبات ${fresh||''}`],['stock','📦<br>المخزون'],['set','⚙️<br>الإعدادات']].map(([k,t])=>`<button data-tab="${k}" class="${tab==k?'sel':''}">${t}</button>`).join('')}</nav>`;
+ stockList();
+}
+function stockList(){
+ if($('#stock'))$('#stock').innerHTML=mine.filter(m=>m.name.toLowerCase().includes(sq.trim().toLowerCase())).map(medCard).join('')||'<p class="c">لا توجد أدوية</p>';
+}
+addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;list()}if(e.target.id=='sq'){sq=e.target.value;stockList()}});
+addEventListener('change',e=>{if('eye' in e.target.dataset)$('[name=password]').type=e.target.checked?'text':'password'});
+addEventListener('submit',async e=>{
+ e.preventDefault();
+ const v=Object.fromEntries(new FormData(e.target));
+ if(e.target.id=='add'){await run(sb.from('meds').insert({pharmacy_id:shop.id,name:v.name,price:+v.price,qty:+v.qty,expiry:v.expiry||null}));return show()}
+ const{email,password,...info}=v;
+ const data=await run(mode=='register'?sb.auth.signUp({email,password,options:{data:info}}):sb.auth.signInWithPassword({email,password}));
+ if(!data.session)return alert('راجع بريدك لتأكيد الحساب');
+ show();
+});
+addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const d=b.dataset;
+ if(d.go){mode=d.go;auth();if('ask' in d)alert('أنشئ حساباً، وبعدها تواصل مع إدارة التطبيق لاعتماد صيدليتك')}
+ if('refresh' in d)show();
+ if('out' in d){await sb.auth.signOut();mode='login';show()}
+ if(d.f){if(d.f=='near')pos=await locate();filter=d.f;search()}
+ if(d.buy){const m=user.user_metadata,address=prompt('عنوان التوصيل',m.city||'');if(!address)return;b.disabled=true;await run(sb.from('orders').insert({med_id:+d.buy,patient_name:m.name||user.email,phone:m.phone||'',address}));alert('تم إرسال طلبك');show()}
+ if(d.done){await run(sb.from('orders').update({done:true}).eq('id',d.done));show()}
+ if(d.hide){const m=mine.find(x=>x.id==d.hide);await run(sb.from('meds').update({available:!m.available}).eq('id',m.id));show()}
+ if(d.edit){const m=mine.find(x=>x.id==d.edit),n=prompt('الكمية',m.qty);if(n===null)return;const p=prompt('السعر',m.price);if(p===null)return;
+  if(!/^\d+$/.test(n)||!(+p>0))return alert('اكتب أرقاماً صحيحة بالإنجليزي');
+  await run(sb.from('meds').update({qty:+n,price:+p}).eq('id',m.id));show()}
+ if(d.tab){tab=d.tab;paint();scrollTo(0,0)}
+ if(d.o){ofil=d.o;paint()}
+ if(d.del&&confirm('حذف الدواء؟')){await run(sb.from('meds').delete().eq('id',d.del));show()}
+ if('loc' in d){const c=await locate();await run(sb.from('pharmacies').update({lat:c.latitude,lng:c.longitude}).eq('id',shop.id));alert('تم حفظ الموقع');show()}
+});
+show();
+</script>
+</body>
+</html>
