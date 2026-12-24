@@ -18,6 +18,10 @@ button.p{background:#0ca383;color:#fff}
 button:disabled{border-color:#999;color:#777}
 a{color:#087a62;text-decoration:underline}
 .card{border-radius:14px;padding:14px;box-shadow:0 2px 10px #0002;display:grid;gap:8px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{background:#e9f7f3;border-radius:14px;padding:16px;text-align:center;display:grid;gap:4px}
+.stat b{font-size:1.6rem;color:#087a62}
+.stat span{color:#555;font-size:.9rem}
 </style>
 </head>
 <body>
@@ -59,7 +63,17 @@ function list(q){
 async function dashboard(){
  const mine=await run(sb.from('meds').select().eq('pharmacy_id',shop.id).order('name'));
  const orders=await run(sb.from('orders').select().eq('pharmacy_id',shop.id).order('id',{ascending:false}));
- page(esc(shop.name),`<form id="add">${inp('name','اسم الدواء')}${inp('price','السعر (ج.س)','number')}<button class="p">إضافة دواء</button></form>
+ const done=orders.filter(o=>o.done);
+ const revenue=done.reduce((s,o)=>s+(+o.price||0),0);
+ page(esc(shop.name),`
+ <h3>لوحة تحكم الصيدلي</h3>
+ <div class="stats">
+  <div class="stat"><b>${mine.length}</b><span>دواء في المخزون</span></div>
+  <div class="stat"><b>${orders.length-done.length}</b><span>طلب جديد</span></div>
+  <div class="stat"><b>${revenue}</b><span>الإيرادات (ج.س)</span></div>
+  <div class="stat"><b>${done.length}</b><span>طلب تم توصيله</span></div>
+ </div>
+ <form id="add">${inp('name','اسم الدواء')}${inp('price','السعر (ج.س)','number')}<button class="p">إضافة دواء</button></form>
  <h3>الطلبات</h3>${orders.map(o=>`<div class="card"><b>${esc(o.med_name)} • ${o.price} ج.س</b><span>${esc(o.patient_name)} • <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></span>
  <button data-done="${o.id}" ${o.done?'disabled':''}>${o.done?'تم التوصيل':'تأكيد التوصيل'}</button></div>`).join('')||'<p class="c">لا توجد طلبات</p>'}
  <h3>المخزون</h3>${mine.map(m=>`<div class="card">${esc(m.name)} • ${m.price} ج.س<button data-toggle-med="${m.id}" data-v="${m.available}">${m.available?'متوفر':'غير متوفر'}</button></div>`).join('')}
