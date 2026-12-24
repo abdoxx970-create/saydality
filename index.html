@@ -16,12 +16,16 @@ input{width:100%;padding:14px;border:0;border-radius:10px;background:#efefef;fon
 button{padding:13px;border-radius:10px;border:1.5px solid #0ca383;background:#fff;color:#087a62;font-size:1rem;font-weight:bold}
 button.p{background:#0ca383;color:#fff}
 button:disabled{border-color:#999;color:#777}
+button.danger{border-color:#d33;color:#d33}
 a{color:#087a62;text-decoration:underline}
 .card{border-radius:14px;padding:14px;box-shadow:0 2px 10px #0002;display:grid;gap:8px}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .stat{background:#e9f7f3;border-radius:14px;padding:16px;text-align:center;display:grid;gap:4px}
 .stat b{font-size:1.6rem;color:#087a62}
 .stat span{color:#555;font-size:.9rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.wa{display:block;text-align:center;padding:13px;border-radius:10px;background:#25d366;color:#fff;text-decoration:none;font-weight:bold}
 </style>
 </head>
 <body>
@@ -31,7 +35,7 @@ a{color:#087a62;text-decoration:underline}
 const sb=supabase.createClient('https://ffjyutythbzfopulswab.supabase.co','sb_publishable_GnbK6oOnjEEuJLFyvYGGgg_14d0559n');
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let user,shop,meds=[],signup=false;
+let user,shop,meds=[],signup=false,filter='all';
 const page=(t,h)=>$('#app').innerHTML=`<header>${t}</header><main>${h}</main>`;
 const run=async q=>{const{data,error}=await q;if(error){alert('حصل خطأ: '+error.message);throw error}return data};
 const inp=(n,p,type='text')=>`<input name="${n}" type="${type}" placeholder="${p}" aria-label="${p}" required>`;
@@ -62,30 +66,46 @@ function list(q){
 }
 async function dashboard(){
  const mine=await run(sb.from('meds').select().eq('pharmacy_id',shop.id).order('name'));
- const orders=await run(sb.from('orders').select().eq('pharmacy_id',shop.id).order('id',{ascending:false}));
- const done=orders.filter(o=>o.done);
+ const all=await run(sb.from('orders').select().eq('pharmacy_id',shop.id).order('id',{ascending:false}));
+ const done=all.filter(o=>o.done);
  const revenue=done.reduce((s,o)=>s+(+o.price||0),0);
+ const orders=all.filter(o=>filter=='all'||(filter=='done')==!!o.done);
  page(esc(shop.name),`
  <h3>لوحة تحكم الصيدلي</h3>
  <div class="stats">
   <div class="stat"><b>${mine.length}</b><span>دواء في المخزون</span></div>
-  <div class="stat"><b>${orders.length-done.length}</b><span>طلب جديد</span></div>
+  <div class="stat"><b>${all.length-done.length}</b><span>طلب جديد</span></div>
   <div class="stat"><b>${revenue}</b><span>الإيرادات (ج.س)</span></div>
   <div class="stat"><b>${done.length}</b><span>طلب تم توصيله</span></div>
  </div>
  <form id="add">${inp('name','اسم الدواء')}${inp('price','السعر (ج.س)','number')}<button class="p">إضافة دواء</button></form>
- <h3>الطلبات</h3>${orders.map(o=>`<div class="card"><b>${esc(o.med_name)} • ${o.price} ج.س</b><span>${esc(o.patient_name)} • <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></span>
- <button data-done="${o.id}" ${o.done?'disabled':''}>${o.done?'تم التوصيل':'تأكيد التوصيل'}</button></div>`).join('')||'<p class="c">لا توجد طلبات</p>'}
- <h3>المخزون</h3>${mine.map(m=>`<div class="card">${esc(m.name)} • ${m.price} ج.س<button data-toggle-med="${m.id}" data-v="${m.available}">${m.available?'متوفر':'غير متوفر'}</button></div>`).join('')}
+ <h3>الطلبات</h3>
+ <div class="row3">
+  <button data-filter="all" class="${filter=='all'?'p':''}">الكل</button>
+  <button data-filter="new" class="${filter=='new'?'p':''}">جديدة</button>
+  <button data-filter="done" class="${filter=='done'?'p':''}">اتوصلت</button>
+ </div>
+ ${orders.map(o=>{const tel=String(o.phone||'').replace(/\D/g,'');const msg=encodeURIComponent(`سلام ${o.patient_name}، طلبك ${o.med_name} من ${shop.name}`);return `<div class="card"><b>${esc(o.med_name)} • ${o.price} ج.س</b><span>${esc(o.patient_name)} • <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></span>
+ ${tel?`<a class="wa" target="_blank" href="https://wa.me/${tel}?text=${msg}">واتساب المريض</a>`:''}
+ <button data-done="${o.id}" ${o.done?'disabled':''}>${o.done?'تم التوصيل':'تأكيد التوصيل'}</button></div>`}).join('')||'<p class="c">لا توجد طلبات</p>'}
+ <h3>المخزون</h3>
+ <input id="sq" placeholder="ابحث في المخزون">
+ ${mine.map(m=>`<div class="card" data-name="${esc(m.name.toLowerCase())}"><b>${esc(m.name)} • ${m.price} ج.س</b>
+ <button data-toggle-med="${m.id}" data-v="${m.available}">${m.available?'متوفر':'غير متوفر'}</button>
+ <div class="row"><button data-edit="${m.id}" data-price="${m.price}">تعديل السعر</button>
+ <button class="danger" data-del="${m.id}">حذف</button></div></div>`).join('')}
  <button data-refresh>تحديث</button>${out}`);
 }
-addEventListener('input',e=>{if(e.target.id=='q')list(e.target.value)});
+addEventListener('input',e=>{
+ if(e.target.id=='q')list(e.target.value);
+ if(e.target.id=='sq')document.querySelectorAll('[data-name]').forEach(c=>c.style.display=c.dataset.name.includes(e.target.value.trim().toLowerCase())?'grid':'none');
+});
 addEventListener('submit',async e=>{
  e.preventDefault();
  const f=e.target,v=Object.fromEntries(new FormData(f));
  if(f.id=='add'){await run(sb.from('meds').insert({pharmacy_id:shop.id,name:v.name,price:+v.price}));return show()}
  const{email,password,name,phone}=v;
- const data=await run(signup?sb.auth.signUp({email,password,options:{data:{name,phone}}}):sb.auth.signInWithPassword({email,password}));
+ const data=await run(signup?sb.auth.signUp({email,password,options:{data:{name,[STRIPPED]
  if(!data.session)return alert('راجع بريدك لتأكيد الحساب');
  show();
 });
@@ -95,9 +115,12 @@ addEventListener('click',async e=>{
  if('toggle' in d){signup=!signup;show()}
  if('refresh' in d)show();
  if('out' in d){await sb.auth.signOut();show()}
+ if(d.filter){filter=d.filter;show()}
  if(d.buy){b.disabled=true;const m=user.user_metadata;await run(sb.from('orders').insert({med_id:+d.buy,patient_name:m.name||user.email,phone:m.phone||''}));alert('تم إرسال طلبك');show()}
  if(d.done){await run(sb.from('orders').update({done:true}).eq('id',d.done));show()}
  if(d.toggleMed){await run(sb.from('meds').update({available:d.v!='true'}).eq('id',d.toggleMed));show()}
+ if(d.edit){const p=prompt('السعر الجديد (ج.س)',d.price);if(p){await run(sb.from('meds').update({price:+p}).eq('id',d.edit));show()}}
+ if(d.del&&confirm('متأكد عايز تحذف الدواء ده؟')){await run(sb.from('meds').delete().eq('id',d.del));show()}
 });
 show();
 </script>
